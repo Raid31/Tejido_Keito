@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import com.google.firebase.auth.FirebaseAuth;
 
 /**
  * Pantalla principal con la lista de patrones. Tiene buscador, filtro por dificultad,
@@ -208,9 +209,11 @@ public class BibliotecaActivity extends AppCompatActivity {
     }
 
     /**
-     * borra la sesion guardada y vuelve a la pantalla de bienbenida, limpiando las pantallas anteriores
+     * cierra la sesion en Firebase, borra la sesion guardada y vuelve a la pantalla de bienvenida,
+     * limpiando las pantallas anteriores
      */
     private void cerrarSesion() {
+        FirebaseAuth.getInstance().signOut();
         sesion.cerrarSesion();
         Toast.makeText(this, "Sesión cerrada", Toast.LENGTH_SHORT).show();
 

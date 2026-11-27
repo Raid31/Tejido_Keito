@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.tejido_keito.R;
 import com.example.tejido_keito.utils.SessionManager;
+import com.google.firebase.auth.FirebaseAuth;
 
 /**
  * Pantalla de inicio. Si ya hay una sesion guardada entra directo a la biblioteca
@@ -29,7 +30,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         SessionManager session = new SessionManager(this);
-        if (session.estaLogueado()){
+        if (FirebaseAuth.getInstance().getCurrentUser() != null && session.estaLogueado()){
             startActivity(new Intent(MainActivity.this, BibliotecaActivity.class));
             finish();
             return;
