@@ -31,6 +31,16 @@ import com.example.tejido_keito.database.KeitoDbHelper;
 import com.example.tejido_keito.utils.FormatoTexto;
 import com.example.tejido_keito.utils.SessionManager;
 
+import com.example.tejido_keito.models.TejidoTerminado;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.FirebaseDatabase;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -63,6 +73,10 @@ public class ContadorActivity extends AppCompatActivity {
     private KeitoDbHelper dbHelper;
     private int patronId;
     private long usuarioId;
+    // Para guardar el tejido terminado en Firebase
+    private String nombrePatron;
+    private boolean tejidoGuardado = false;
+
     // Hilo secundario para las consultas a la base de datos
     private final ExecutorService ejecutor = Executors.newSingleThreadExecutor();
 
@@ -118,6 +132,7 @@ public class ContadorActivity extends AppCompatActivity {
         // Datos que llegan desde el detalle del patrón
         Intent intent = getIntent();
         String nombre = intent.getStringExtra("nombre");
+        nombrePatron = nombre;
         String abreviaciones = intent.getStringExtra("abreviaciones");
         String instrucciones = intent.getStringExtra("instrucciones");
         patronId = intent.getIntExtra("id", -1);
@@ -166,6 +181,7 @@ public class ContadorActivity extends AppCompatActivity {
                         .setMessage("¿Volver a la vuelta 0?")
                         .setPositiveButton("Reiniciar", (dialog, which) -> {
                             vueltaActual = 0;
+                            tejidoGuardado = false;
                             actualizarUi();
                             guardarProgreso();
                         })
@@ -177,7 +193,7 @@ public class ContadorActivity extends AppCompatActivity {
 
     /**
      * Suma una vuelta y guarda el progreso. Si llega al final de vueltas, deja de escuchar y
-     * avisa que se termino el patron.
+     * avisa que se termino el patron, preguntando si se guarda en la nube.
      */
     private void sumar() {
         if (vueltaActual < totalVueltas) {
@@ -189,7 +205,7 @@ public class ContadorActivity extends AppCompatActivity {
             if (vueltaActual == totalVueltas) {
                 detenerEscucha();
                 tvEstadoVoz.setText("¡Terminaste el patrón!");
-                Toast.makeText(this, "¡Terminaste el patrón!", Toast.LENGTH_LONG).show();
+                ofrecerGuardarTerminado();
             }
         }
     }
@@ -252,6 +268,60 @@ public class ContadorActivity extends AppCompatActivity {
             final int vuelta = vueltaActual;
             ejecutor.execute(() -> dbHelper.guardarProgreso(usuarioId, patronId, vuelta));
         }
+    }
+
+    // ---------------- Tejidos terminados (Firebase) ----------------
+
+    /**
+     * Pregunta si se quiere guardar el patron en "Mis tejidos terminados".
+     * Si ya se guardo en esta sesion no vuelve a preguntar.
+     */
+    private void ofrecerGuardarTerminado() {
+        if (tejidoGuardado) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("¡Terminaste el patrón!")
+                .setMessage("¿Quieres guardar «" + nombrePatron + "» en Mis tejidos terminados?")
+                .setPositiveButton("Guardar", (dialog, which) -> guardarTerminado())
+                .setNegativeButton("Ahora no", null)
+                .show();
+    }
+
+    /**
+     * Guarda el tejido en Firebase Realtime Database dentro de usuarios/{uid}/terminados.
+     * La clave del nodo la genera push().getKey() y el objeto se guarda con setValue().
+     */
+    private void guardarTerminado() {
+        FirebaseUser usuario = FirebaseAuth.getInstance().getCurrentUser();
+        if (usuario == null) {
+            Toast.makeText(this, "Inicia sesión para guardar en la nube", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        DatabaseReference referencia = FirebaseDatabase.getInstance().getReference("usuarios")
+                .child(usuario.getUid())
+                .child("terminados");
+
+        String clave = referencia.push().getKey();
+        if (clave == null) {
+            Toast.makeText(this, "No se pudo guardar, intenta de nuevo", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String fecha = new SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(new Date());
+        TejidoTerminado tejido = new TejidoTerminado(clave, patronId, nombrePatron, totalVueltas, fecha);
+
+        // Se marca antes para que no se guarde dos veces si se toca rapido
+        tejidoGuardado = true;
+        referencia.child(clave).setValue(tejido)
+                .addOnSuccessListener(aVoid ->
+                        Toast.makeText(this, "Guardado en la nube", Toast.LENGTH_SHORT).show())
+                .addOnFailureListener(e -> {
+                    tejidoGuardado = false;
+                    Toast.makeText(this, "No se pudo guardar, revisa tu conexión",
+                            Toast.LENGTH_SHORT).show();
+                });
     }
 
     // ---------------- Pitidos ----------------

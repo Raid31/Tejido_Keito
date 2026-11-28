@@ -129,6 +129,8 @@ public class BibliotecaActivity extends AppCompatActivity {
                 startActivity(new Intent(BibliotecaActivity.this, FavoritosActivity.class));
             } else if (id == R.id.menu_tiendas) {
                 startActivity(new Intent(BibliotecaActivity.this, TiendasActivity.class));
+            } else if (id == R.id.menu_terminados) {
+                startActivity(new Intent(BibliotecaActivity.this, TerminadosActivity.class));
             } else if (id == R.id.menu_cerrar_sesion) {
                 cerrarSesion();
             }
