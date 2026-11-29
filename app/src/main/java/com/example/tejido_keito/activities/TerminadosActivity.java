@@ -23,6 +23,14 @@ import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
 
+import com.example.tejido_keito.database.KeitoDbHelper;
+import com.example.tejido_keito.models.Patron;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -42,6 +50,10 @@ public class TerminadosActivity extends AppCompatActivity {
     private RecyclerView rvTerminados;
     private DatabaseReference referencia;
     private ValueEventListener listener;
+    private KeitoDbHelper dbHelper;
+
+    // Hilo secundario para las consultas a la base de datos
+    private final ExecutorService ejecutor = Executors.newSingleThreadExecutor();
 
     /**
      * arma la lista y busca el nodo del usuario en Firebase
@@ -59,6 +71,22 @@ public class TerminadosActivity extends AppCompatActivity {
 
         adapter = new TerminadoAdapter(this::confirmarQuitar);
         rvTerminados.setAdapter(adapter);
+
+        // Las imagenes de los patrones estan en SQLite: se leen en segundo plano
+        dbHelper = new KeitoDbHelper(this);
+        ejecutor.execute(() -> {
+            List<Patron> patrones = dbHelper.obtenerPatrones();
+            Map<Integer, Integer> imagenes = new HashMap<>();
+            for (Patron p : patrones) {
+                imagenes.put(p.getId(), p.getImagenResId());
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                adapter.setImagenes(imagenes);
+            });
+        });
 
         FirebaseUser usuario = FirebaseAuth.getInstance().getCurrentUser();
         if (usuario == null) {
@@ -154,5 +182,20 @@ public class TerminadosActivity extends AppCompatActivity {
                                                 Toast.LENGTH_SHORT).show()))
                 .setNegativeButton("Cancelar", null)
                 .show();
+    }
+
+    /**
+     * Cierra la base de datos en el hilo secundario, despues de las consultas pendientes,
+     * y apaga el executor
+     */
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        ejecutor.execute(() -> {
+            if (dbHelper != null) {
+                dbHelper.close();
+            }
+        });
+        ejecutor.shutdown();
     }
 }

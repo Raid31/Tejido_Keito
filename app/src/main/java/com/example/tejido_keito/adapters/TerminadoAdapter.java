@@ -4,6 +4,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -13,10 +14,12 @@ import com.example.tejido_keito.R;
 import com.example.tejido_keito.models.TejidoTerminado;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Adaptador de la lista de "mis tejidos terminados". Muestra el nombre del patron,
+ * Adaptador de la lista de "mis tejidos terminados". Muestra la imagen del patron, el nombre,
  * la fecha en que se termino y un boton para quitarlo.
  */
 public class TerminadoAdapter extends RecyclerView.Adapter<TerminadoAdapter.ViewHolder> {
@@ -34,6 +37,7 @@ public class TerminadoAdapter extends RecyclerView.Adapter<TerminadoAdapter.View
     }
 
     private List<TejidoTerminado> tejidos = new ArrayList<>();
+    private Map<Integer, Integer> imagenes = new HashMap<>();
     private final OnTerminadoListener listener;
 
     /**
@@ -56,6 +60,16 @@ public class TerminadoAdapter extends RecyclerView.Adapter<TerminadoAdapter.View
     }
 
     /**
+     * Guarda las imagenes de los patrones para mostrarlas en cada item.
+     *
+     * @param imagenes  mapa con el id del patron y el id de su imagen en drawable
+     */
+    public void setImagenes(Map<Integer, Integer> imagenes) {
+        this.imagenes = imagenes;
+        notifyDataSetChanged();
+    }
+
+    /**
      * Crea la vista de un item (item_terminado).
      *
      * @param parent   ViewGroup donde se va a agregar la vista.
@@ -71,7 +85,7 @@ public class TerminadoAdapter extends RecyclerView.Adapter<TerminadoAdapter.View
     }
 
     /**
-     * Llena un item con el nombre, la fecha y las vueltas, y define el boton Quitar.
+     * Llena un item con la imagen, el nombre, la fecha y las vueltas, y define el boton Quitar.
      *
      * @param holder   ViewHolder que hay que llenar.
      * @param position posicion del item en la lista.
@@ -83,6 +97,14 @@ public class TerminadoAdapter extends RecyclerView.Adapter<TerminadoAdapter.View
         holder.tvNombre.setText(tejido.getNombrePatron());
         holder.tvDetalle.setText("Terminado el " + tejido.getFecha()
                 + " · " + tejido.getTotalVueltas() + " vueltas");
+
+        // La imagen se busca con el id del patron (si no se encuentra, queda vacia)
+        Integer imagenResId = imagenes.get(tejido.getPatronId());
+        if (imagenResId != null && imagenResId != 0) {
+            holder.ivTerminado.setImageResource(imagenResId);
+        } else {
+            holder.ivTerminado.setImageDrawable(null);
+        }
 
         holder.btnQuitar.setOnClickListener(v -> listener.onQuitar(tejido));
     }
@@ -101,6 +123,7 @@ public class TerminadoAdapter extends RecyclerView.Adapter<TerminadoAdapter.View
      * Guarda las vistas de un item.
      */
     static class ViewHolder extends RecyclerView.ViewHolder {
+        ImageView ivTerminado;
         TextView tvNombre;
         TextView tvDetalle;
         Button btnQuitar;
@@ -112,6 +135,7 @@ public class TerminadoAdapter extends RecyclerView.Adapter<TerminadoAdapter.View
          */
         ViewHolder(@NonNull View itemView) {
             super(itemView);
+            ivTerminado = itemView.findViewById(R.id.ivTerminado);
             tvNombre = itemView.findViewById(R.id.tvNombreTerminado);
             tvDetalle = itemView.findViewById(R.id.tvDetalleTerminado);
             btnQuitar = itemView.findViewById(R.id.btnQuitarTerminado);
