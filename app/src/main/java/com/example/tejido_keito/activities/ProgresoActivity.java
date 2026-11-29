@@ -73,8 +73,7 @@ public class ProgresoActivity extends AppCompatActivity {
     }
 
     /**
-     * Lee el progreso del usuario y los patrones en un hilo secundario, deja solo
-     * los que ya empezó y los muestra al terminar.
+     * Recarga la lista cada vez que la pantalla vuelve a verse, por ejemplo al volver del contador.
      */
     @Override
     protected void onResume() {
@@ -82,6 +81,11 @@ public class ProgresoActivity extends AppCompatActivity {
         cargarProgreso();
     }
 
+    /**
+     * Lee el progreso del usuario y los patrones en un hilo secundario, deja solo
+     * los que ya empezó y todavía no termina (los que llegaron a la última vuelta no se
+     * muestran) y los muestra al terminar.
+     */
     private void cargarProgreso() {
         ejecutor.execute(() -> {
             Map<Integer, Integer> progresos = dbHelper.obtenerProgresoUsuario(usuarioId);
@@ -89,7 +93,8 @@ public class ProgresoActivity extends AppCompatActivity {
 
             List<Patron> empezados = new ArrayList<>();
             for (Patron p : todos) {
-                if (progresos.containsKey(p.getId())) {
+                Integer vuelta = progresos.get(p.getId());
+                if (vuelta != null && vuelta < p.getTotalVueltas()) {
                     empezados.add(p);
                 }
             }

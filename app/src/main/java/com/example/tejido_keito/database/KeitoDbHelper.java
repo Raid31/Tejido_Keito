@@ -18,7 +18,6 @@ import com.example.tejido_keito.database.KeitoContract.TutorialEntry;
 import com.example.tejido_keito.models.Tutorial;
 import com.example.tejido_keito.database.KeitoContract.TiendaEntry;
 import com.example.tejido_keito.models.Tienda;
-import com.example.tejido_keito.utils.Passwordhasher;
 import com.example.tejido_keito.database.KeitoContract.FavoritoEntry;
 import java.util.HashSet;
 import java.util.Set;
@@ -40,7 +39,7 @@ import java.util.Map;
 public class KeitoDbHelper extends SQLiteOpenHelper {
 
     /** Version de la base de datos */
-    public static final int DATABASE_VERSION = 2;
+    public static final int DATABASE_VERSION = 3;
     /** nombre del archivo de la base de datos */
     public static final String DATABASE_NAME = "Keito.db";
 
@@ -60,8 +59,7 @@ public class KeitoDbHelper extends SQLiteOpenHelper {
             "CREATE TABLE " + UsuarioEntry.TABLE_NAME + " (" +
                     UsuarioEntry._ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
                     UsuarioEntry.COLUMN_NOMBRE + " TEXT NOT NULL, " +
-                    UsuarioEntry.COLUMN_EMAIL + " TEXT UNIQUE NOT NULL, " +
-                    UsuarioEntry.COLUMN_PASSWORD + " TEXT NOT NULL);";
+                    UsuarioEntry.COLUMN_EMAIL + " TEXT UNIQUE NOT NULL);";
 
     private static final String SQL_CREATE_PATRONES =
             "CREATE TABLE " + PatronEntry.TABLE_NAME + " (" +
@@ -142,7 +140,8 @@ public class KeitoDbHelper extends SQLiteOpenHelper {
 
     /**
      *  se ejecuta cuando sube la version de la base. Va por pasos para no borrar
-     *  los datos del usuario. de la version 1 a la 2 solo se agrega la tabla favoritos
+     *  los datos del usuario. de la version 1 a la 2 se agrega la tabla favoritos y de la
+     *  2 a la 3 se rehace la tabla usuarios sin la contraseña, porque ahora la maneja Firebase
      *
      * @param db base de datos que se está actualizando.
      * @param oldVersion versión con la que estaba instalada la app.
@@ -152,6 +151,21 @@ public class KeitoDbHelper extends SQLiteOpenHelper {
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) {
             db.execSQL(SQL_CREATE_FAVORITOS);
+        }
+        if (oldVersion < 3) {
+            // SQLite no puede borrar una columna, asi que se crea la tabla nueva,
+            // se copian los datos y se cambia el nombre
+            String tablaNueva = UsuarioEntry.TABLE_NAME + "_nueva";
+            db.execSQL("CREATE TABLE " + tablaNueva + " (" +
+                    UsuarioEntry._ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    UsuarioEntry.COLUMN_NOMBRE + " TEXT NOT NULL, " +
+                    UsuarioEntry.COLUMN_EMAIL + " TEXT UNIQUE NOT NULL);");
+            db.execSQL("INSERT INTO " + tablaNueva + " (" + UsuarioEntry._ID + ", " +
+                    UsuarioEntry.COLUMN_NOMBRE + ", " + UsuarioEntry.COLUMN_EMAIL + ") " +
+                    "SELECT " + UsuarioEntry._ID + ", " + UsuarioEntry.COLUMN_NOMBRE + ", " +
+                    UsuarioEntry.COLUMN_EMAIL + " FROM " + UsuarioEntry.TABLE_NAME);
+            db.execSQL(SQL_DELETE_USUARIOS);
+            db.execSQL("ALTER TABLE " + tablaNueva + " RENAME TO " + UsuarioEntry.TABLE_NAME);
         }
     }
 
@@ -269,58 +283,38 @@ public class KeitoDbHelper extends SQLiteOpenHelper {
     // ---------- Usuarios (registro y login) ----------
 
     /**
-     * registra un usuario nuevo
-     * @param nombre        nombre del usuario
-     * @param email         correo (no se puede repetir, es UNIQUE)
-     * @param password      contraseña
-     * @return              id del usuario nuevo, o -1 si falla (por ejemplo si el correo ya existe)
-     * @throws android.database.sqlite.SQLiteException si no se puede abrir la base de datos
-     */
-    public long insertarUsuario(String nombre, String email, String password) {
-        SQLiteDatabase db = getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(UsuarioEntry.COLUMN_NOMBRE, nombre);
-        values.put(UsuarioEntry.COLUMN_EMAIL, email);
-        values.put(UsuarioEntry.COLUMN_PASSWORD, Passwordhasher.hashear(password));
-        long id = db.insert(UsuarioEntry.TABLE_NAME, null, values);
-        db.close();
-        return id;
-    }
-
-    /**
-     * revisa si el correo y la contraseña coinciden con un usuario guardado
+     * busca un usuario por su correo y si no existe lo crea. Se usa despues de que
+     * Firebase valida la cuenta, para tener el usuario en la base local
      *
-     * @param email         correo ingresado
-     * @param password      contraseña ingresada
-     * @return              id del usuario si coinciden, o -1 si no
+     * @param nombre        nombre del usuario (solo se usa si hay que crearlo)
+     * @param email         correo del usuario (no se puede repetir, es UNIQUE)
+     * @return              id del usuario, o -1 si no se pudo crear
      * @throws android.database.sqlite.SQLiteException si no se puede abrir la base de datos
      */
-    public long validarLogin(String email, String password) {
-        SQLiteDatabase db = getReadableDatabase();
-        String[] projection = { UsuarioEntry._ID, UsuarioEntry.COLUMN_PASSWORD };
+    public long obtenerOCrearUsuario(String nombre, String email) {
+        SQLiteDatabase db = getWritableDatabase();
+        String[] projection = { UsuarioEntry._ID };
         String selection = UsuarioEntry.COLUMN_EMAIL + " = ?";
         String[] selectionArgs = { email };
 
-        long idUsuario = -1;
         Cursor cursor = null;
         try {
             cursor = db.query(UsuarioEntry.TABLE_NAME, projection, selection,
                     selectionArgs, null, null, null);
             if (cursor.moveToFirst()) {
-                String guardado = cursor.getString(
-                        cursor.getColumnIndexOrThrow(UsuarioEntry.COLUMN_PASSWORD));
-                // La contraseña se compara con el hash, no se busca en el SQL
-                if (Passwordhasher.verificar(password, guardado)) {
-                    idUsuario = cursor.getLong(cursor.getColumnIndexOrThrow(UsuarioEntry._ID));
-                }
+                return cursor.getLong(cursor.getColumnIndexOrThrow(UsuarioEntry._ID));
             }
+
+            ContentValues values = new ContentValues();
+            values.put(UsuarioEntry.COLUMN_NOMBRE, nombre);
+            values.put(UsuarioEntry.COLUMN_EMAIL, email);
+            return db.insert(UsuarioEntry.TABLE_NAME, null, values);
         } finally {
             if (cursor != null) {
                 cursor.close();
             }
             db.close();
         }
-        return idUsuario;
     }
 
     // ---------- Patrones ----------

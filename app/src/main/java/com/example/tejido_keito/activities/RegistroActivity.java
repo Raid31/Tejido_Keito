@@ -13,13 +13,16 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.tejido_keito.R;
 import com.example.tejido_keito.database.KeitoDbHelper;
+import com.google.firebase.FirebaseNetworkException;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthUserCollisionException;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Pantalla de registro de usuario. Vlida los datos dy guarda el usuario en SQLite (hilo secundario)
- * Cuando se crea la cuenta vuelve al login
+ * Pantalla de registro de usuario. Valida los datos y crea la cuenta en Firebase Authentication.
+ * Despues guarda el nombre y el correo en SQLite (hilo secundario) y vuelve al login
  */
 public class RegistroActivity extends AppCompatActivity {
 
@@ -28,13 +31,14 @@ public class RegistroActivity extends AppCompatActivity {
     private EditText etContrasenaRegistro;
     private EditText etConfirmarContrasena;
     private KeitoDbHelper dbHelper;
+    private FirebaseAuth mAuth;
 
     // Hilo secundario para las consultas a la base de datos
     private final ExecutorService ejecutor = Executors.newSingleThreadExecutor();
 
     /**
-     * Arma el formulario de registro, revisa que no hayan capos vacios, que el correo sea valido, que la contraseña
-     * tenga al menos 6 caracteres y que las dos coincidan y despues guarda el usuario
+     * Arma el formulario de registro, revisa que no hayan campos vacios, que el correo sea valido, que la contraseña
+     * tenga al menos 6 caracteres y que las dos coincidan y despues crea la cuenta en Firebase
      *
      * @param savedInstanceState estado anterior de la pantalla, si lo hay (por ejemplo al girar el teléfono)
      */
@@ -47,6 +51,7 @@ public class RegistroActivity extends AppCompatActivity {
         setContentView(R.layout.activity_registro);
 
         dbHelper = new KeitoDbHelper(this);
+        mAuth = FirebaseAuth.getInstance();
 
         etNombre = findViewById(R.id.etNombre);
         etCorreoRegistro = findViewById(R.id.etCorreoRegistro);
@@ -84,27 +89,38 @@ public class RegistroActivity extends AppCompatActivity {
             // Evita crear la cuenta dos veces si se toca el botón rápido
             btnCrearCuenta.setEnabled(false);
 
-            ejecutor.execute(() -> {
-                //Hilo secundario: guardar en SQLite (devuelve -1 si el correo ya existe)
-                long resultado = dbHelper.insertarUsuario(nombre, correo, contrasena);
+            mAuth.createUserWithEmailAndPassword(correo, contrasena)
+                    .addOnSuccessListener(this, authResult -> {
+                        // Cuenta creada en Firebase. Se guarda el nombre y el correo en SQLite
+                        ejecutor.execute(() -> {
+                            dbHelper.obtenerOCrearUsuario(nombre, correo);
 
-                //Hilo principal: reaccionar al resultado
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) {
-                        return;
-                    }
+                            runOnUiThread(() -> {
+                                // Firebase deja la sesion abierta al crear la cuenta,
+                                // se cierra para que la persona inicie sesion
+                                mAuth.signOut();
 
-                    if (resultado == -1) {
+                                if (isFinishing() || isDestroyed()) {
+                                    return;
+                                }
+
+                                Toast.makeText(this, "Cuenta creada, inicia sesión", Toast.LENGTH_SHORT).show();
+                                irALogin(correo);
+                            });
+                        });
+                    })
+                    .addOnFailureListener(this, e -> {
                         btnCrearCuenta.setEnabled(true);
-                        Toast.makeText(this, "Ese correo ya está registrado",
-                                Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-
-                    Toast.makeText(this, "Cuenta creada, inicia sesión", Toast.LENGTH_SHORT).show();
-                    irALogin(correo);
-                });
-            });
+                        if (e instanceof FirebaseAuthUserCollisionException) {
+                            Toast.makeText(this, "Ese correo ya está registrado",
+                                    Toast.LENGTH_SHORT).show();
+                        } else if (e instanceof FirebaseNetworkException) {
+                            Toast.makeText(this, "Sin conexión a internet", Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(this, "No se pudo crear la cuenta, intenta de nuevo",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
         });
 
         tvIrLogin.setOnClickListener(v -> irALogin(null));
