@@ -189,7 +189,7 @@ Si la base de datos cambia entre versiones, desinstala la app o usa *Borrar dato
 
 ## Flujo de trabajo con Git
 
-- Ramas: `desarrollo` (trabajo), `main` (versión estable) y `entrega-final`. La rama `multimedia` no se fusiona.
+- Ramas: `desarrollo` (trabajo) y `main` (versión final). La rama `multimedia` no se fusiona.
 - Commits semánticos (`feat:`, `fix:`, `docs:`, `refactor:`), por ejemplo `feat: agregar mapa de tiendas con OpenStreetMap, ubicacion y como llegar`.
 
 ## Créditos y atribuciones
